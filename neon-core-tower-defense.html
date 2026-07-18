@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NEON CORE // 塔防指揮官</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#04060b;
+    --bg2:#070c17;
+    --panel:#0c1526;
+    --panel-edge:#152238;
+    --cyan:#2fe8ff;
+    --green:#3dff9a;
+    --magenta:#ff3d9a;
+    --amber:#ffc23c;
+    --purple:#a06bff;
+    --red:#ff4d5e;
+    --text:#dff6ff;
+    --muted:#5c7a94;
+    --locked:#333d49;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;}
+  body{
+    display:flex; justify-content:center;
+    background:
+      radial-gradient(ellipse at 50% -10%, #0d2032 0%, transparent 60%),
+      repeating-linear-gradient(0deg, #050810 0px, #050810 39px, #070c17 40px),
+      var(--bg);
+    min-height:100vh;
+  }
+  #app{
+    width:100%; max-width:480px; min-height:100vh;
+    display:flex; flex-direction:column;
+    background:linear-gradient(180deg,#060a13, #030509 70%);
+    box-shadow:0 0 60px rgba(47,232,255,0.06);
+    position:relative; overflow-x:hidden;
+  }
+  h1,h2,h3{font-family:'Orbitron',sans-serif; margin:0; letter-spacing:0.5px;}
+
+  /* ---------- HUD ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px 14px; background:linear-gradient(180deg,#0a1120,#060a13);
+    border-bottom:1px solid var(--panel-edge);
+  }
+  .brand{display:flex; align-items:center; gap:8px;}
+  .brand .logo{font-size:22px; filter:drop-shadow(0 0 6px var(--cyan));}
+  .brand .name{font-family:'Orbitron'; font-size:13px; font-weight:700; color:var(--cyan); letter-spacing:2px;}
+  .brand .sub{font-size:10px; color:var(--muted); letter-spacing:1px; margin-top:-2px;}
+  .hud-stats{display:flex; gap:12px; font-size:13px; font-weight:600;}
+  .hud-stat{display:flex; align-items:center; gap:4px;}
+  .hud-stat .v{color:var(--green);}
+  .hud-stat .v.coin{color:var(--amber);}
+
+  /* ---------- Stage / Canvas ---------- */
+  .stage-wrap{position:relative;}
+  .stage-hud{
+    position:absolute; top:8px; left:8px; right:8px;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    pointer-events:none; z-index:3; font-size:12px; font-weight:600;
+  }
+  .pill{
+    background:rgba(6,12,22,0.75); border:1px solid var(--panel-edge);
+    border-radius:20px; padding:4px 10px; display:flex; align-items:center; gap:6px;
+    backdrop-filter:blur(2px); color:var(--text);
+  }
+  .pill .combo{color:var(--magenta); font-family:'Orbitron'; font-size:12px;}
+  .pill .regen{color:var(--green);}
+  #game{width:100%; aspect-ratio:9/11; display:block; background:transparent;}
+  .stage-controls{
+    position:absolute; bottom:8px; right:8px; display:flex; gap:6px; z-index:3; pointer-events:auto;
+  }
+  .ctrl-btn{
+    width:34px; height:34px; border-radius:10px; border:1px solid var(--panel-edge);
+    background:rgba(8,14,26,0.85); color:var(--cyan); font-size:16px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    font-family:'Orbitron';
+  }
+  .ctrl-btn:active{transform:scale(0.92);}
+  .ctrl-btn.speed{color:var(--green); font-size:12px;}
+  .gameover-banner{
+    position:absolute; inset:0; z-index:5; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:12px;
+    background:rgba(2,4,8,0.86); text-align:center; padding:20px;
+  }
+  .gameover-banner.show{display:flex;}
+  .gameover-banner h2{color:var(--red); font-size:22px; text-shadow:0 0 12px rgba(255,77,94,0.7);}
+  .gameover-banner p{color:var(--muted); margin:0; font-size:13px;}
+  .btn-primary{
+    font-family:'Orbitron'; font-weight:700; font-size:12px; letter-spacing:1px;
+    background:linear-gradient(135deg,var(--cyan),var(--purple)); color:#031018;
+    border:none; padding:10px 18px; border-radius:8px; cursor:pointer;
+  }
+
+  /* ---------- Health bar ---------- */
+  .healthbar-wrap{padding:8px 14px 4px; background:#050910;}
+  .healthbar-label{display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:3px;}
+  .healthbar{height:16px; border-radius:8px; background:#111a2a; border:1px solid var(--panel-edge); overflow:hidden; position:relative;}
+  .healthbar-fill{height:100%; background:linear-gradient(90deg,var(--green),#0fffc4); transition:width 0.25s ease;}
+  .healthbar-text{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:#05261c;}
+
+  /* ---------- Tabs ---------- */
+  .tabs{display:flex; background:#070c17; border-top:1px solid var(--panel-edge); border-bottom:1px solid var(--panel-edge);}
+  .tab{
+    flex:1; text-align:center; padding:10px 4px; font-size:11px; font-weight:700;
+    color:var(--muted); cursor:pointer; border-bottom:2px solid transparent;
+    font-family:'Orbitron'; letter-spacing:0.5px;
+  }
+  .tab.active{color:var(--cyan); border-bottom:2px solid var(--cyan); text-shadow:0 0 8px rgba(47,232,255,0.6);}
+
+  /* ---------- Panels ---------- */
+  .panel{display:none; padding:14px; flex:1;}
+  .panel.active{display:block;}
+  .section-title{
+    font-family:'Orbitron'; font-size:13px; color:var(--text); letter-spacing:2px;
+    text-align:center; margin-bottom:12px; position:relative;
+  }
+  .section-title::before,.section-title::after{
+    content:""; position:absolute; top:50%; width:26%; height:1px;
+    background:linear-gradient(90deg, transparent, var(--panel-edge));
+  }
+  .section-title::before{left:0;}
+  .section-title::after{right:0; transform:scaleX(-1);}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .grid4{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+
+  .upg-card{
+    background:linear-gradient(155deg,#0d1626 0%,#0a1220 100%);
+    border:1px solid var(--panel-edge); border-radius:12px; padding:10px; position:relative;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .upg-card .top-row{display:flex; align-items:center; gap:8px;}
+  .upg-card .icon{
+    width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+    font-size:18px; background:rgba(47,232,255,0.08); border:1px solid var(--panel-edge); flex-shrink:0;
+  }
+  .upg-card .name{font-size:12px; font-weight:700; color:var(--text); line-height:1.15;}
+  .upg-card .lvl{font-size:10px; color:var(--muted); font-family:'Orbitron';}
+  .upg-card .val{font-size:15px; font-weight:700; color:var(--green); font-family:'Orbitron';}
+  .upg-card .buy{
+    margin-top:2px; border:none; border-radius:8px; padding:7px 4px; font-family:'Orbitron';
+    font-weight:700; font-size:12px; cursor:pointer; color:#031018;
+    background:linear-gradient(90deg,var(--cyan),#1fb8d6);
+  }
+  .upg-card .buy:disabled{background:#1b2432; color:#4c5b6c; cursor:not-allowed;}
+  .pips{display:flex; gap:3px; margin-top:2px;}
+  .pip{flex:1; height:5px; border-radius:3px; background:#182337;}
+  .pip.on{background:var(--purple); box-shadow:0 0 6px rgba(160,107,255,0.7);}
+
+  .inv-card{
+    background:#0a1220; border:1px solid var(--panel-edge); border-radius:12px; padding:10px;
+    text-align:left; position:relative; overflow:hidden;
+  }
+  .inv-card.locked{opacity:0.55; filter:grayscale(0.7);}
+  .inv-card .lock-tag{
+    position:absolute; top:6px; right:6px; font-size:10px; color:var(--amber);
+    background:rgba(0,0,0,0.5); border-radius:6px; padding:2px 5px;
+  }
+  .inv-card .icon{font-size:22px; display:block; margin-bottom:6px;}
+  .inv-card .name{font-size:11.5px; font-weight:700; margin-bottom:6px; min-height:28px; line-height:1.15;}
+  .inv-card .footer{display:flex; align-items:center; justify-content:space-between; font-size:10px;}
+  .inv-card .lvl-badge{font-family:'Orbitron'; color:var(--cyan);}
+  .inv-card .cost-btn{
+    border:none; border-radius:7px; padding:5px 8px; font-family:'Orbitron'; font-size:10px;
+    font-weight:700; cursor:pointer; color:#031018; background:linear-gradient(90deg,var(--green),#1fd68a);
+  }
+  .inv-card .cost-btn:disabled{background:#1b2432; color:#4c5b6c; cursor:not-allowed;}
+
+  .save-box{background:#0a1220; border:1px solid var(--panel-edge); border-radius:12px; padding:14px; margin-bottom:12px;}
+  .save-box p{font-size:12px; color:var(--muted); margin:4px 0 10px;}
+  .save-row{display:flex; gap:10px;}
+  .save-row button, .save-row label{
+    flex:1; text-align:center; font-family:'Orbitron'; font-size:11px; font-weight:700;
+    padding:10px 6px; border-radius:9px; border:1px solid var(--panel-edge); cursor:pointer;
+    background:#101b2e; color:var(--cyan);
+  }
+  .save-row button.danger{color:var(--red);}
+  textarea#jsonArea{
+    width:100%; height:110px; background:#050a12; color:var(--green); border:1px solid var(--panel-edge);
+    border-radius:8px; font-family:monospace; font-size:11px; padding:8px; resize:vertical;
+  }
+  .toast{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+    background:#0c1526; border:1px solid var(--cyan); color:var(--cyan); padding:8px 16px;
+    border-radius:20px; font-size:12px; font-weight:700; z-index:50; opacity:0; transition:opacity 0.25s;
+    pointer-events:none; box-shadow:0 0 14px rgba(47,232,255,0.4);
+  }
+  .toast.show{opacity:1;}
+  .stat-line{display:flex; justify-content:space-between; font-size:11.5px; color:var(--muted); padding:4px 0; border-bottom:1px dashed #17233a;}
+  .stat-line b{color:var(--text);}
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-thumb{background:#1b2c40; border-radius:3px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">🛰️</div>
+      <div>
+        <div class="name">NEON CORE</div>
+        <div class="sub">塔防指揮官 v1.0</div>
+      </div>
+    </div>
+    <div class="hud-stats">
+      <div class="hud-stat">💰<span class="v coin" id="hudCoin">0</span></div>
+      <div class="hud-stat">🌊<span class="v" id="hudWave">1</span></div>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div class="stage-wrap">
+    <div class="stage-hud">
+      <div class="pill">✖<span class="combo" id="hudCombo">1</span></div>
+      <div class="pill">❤️<span class="regen" id="hudRegen">+0.00/s</span></div>
+    </div>
+    <canvas id="game"></canvas>
+    <div class="stage-controls">
+      <div class="ctrl-btn speed" id="btnSpeedDown">−</div>
+      <div class="ctrl-btn" id="btnPause">⏸️</div>
+      <div class="ctrl-btn speed" id="btnSpeedUp">＋</div>
+    </div>
+    <div class="gameover-banner" id="gameOverBanner">
+      <h2>⚠️ 核心已淪陷</h2>
+      <p>撐到了第 <b id="finalWave">1</b> 波・共獲得 <span id="finalCoin">0</span> 💰</p>
+      <button class="btn-primary" id="btnRestart">🔁 重新部署</button>
+    </div>
+  </div>
+
+  <!-- HEALTH -->
+  <div class="healthbar-wrap">
+    <div class="healthbar-label"><span>核心裝甲</span><span id="hpLabel">80/80</span></div>
+    <div class="healthbar"><div class="healthbar-fill" id="hpFill" style="width:100%"></div></div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" data-tab="battle">⚔️ 戰鬥</div>
+    <div class="tab" data-tab="attack">🎯 攻擊升級</div>
+    <div class="tab" data-tab="inventory">🎒 道具庫</div>
+    <div class="tab" data-tab="save">💾 存讀檔</div>
+  </div>
+
+  <!-- PANEL: BATTLE INFO -->
+  <div class="panel active" id="panel-battle">
+    <div class="section-title">戰情室</div>
+    <div class="stat-line"><span>攻擊力 Damage</span><b id="statDmg">-</b></div>
+    <div class="stat-line"><span>攻速 Attack Speed</span><b id="statSpd">-</b></div>
+    <div class="stat-line"><span>暴擊率 Critical Chance</span><b id="statCrit">-</b></div>
+    <div class="stat-line"><span>暴擊倍率 Critical Factor</span><b id="statCritF">-</b></div>
+    <div class="stat-line"><span>最大生命 Max HP</span><b id="statHp">-</b></div>
+    <div class="stat-line"><span>護甲減傷 Def</span><b id="statDef">-</b></div>
+    <div class="stat-line"><span>生命回復 Regen</span><b id="statRegen">-</b></div>
+    <div class="stat-line"><span>反傷 Thorn</span><b id="statThorn">-</b></div>
+    <p style="font-size:11px; color:var(--muted); margin-top:12px; line-height:1.6;">
+      💡 敵人會從畫面上方湧入，核心塔會自動鎖定最近的敵人開火。清空一波敵人即可獲得波次獎勵，並自動進入下一波。升級面板中的數值會即時套用到戰場上。
+    </p>
+  </div>
+
+  <!-- PANEL: ATTACK UPGRADES -->
+  <div class="panel" id="panel-attack">
+    <div class="section-title">ATTACK UPGRADES</div>
+    <div class="grid2" id="attackGrid"></div>
+  </div>
+
+  <!-- PANEL: INVENTORY -->
+  <div class="panel" id="panel-inventory">
+    <div class="section-title">INVENTORY</div>
+    <div class="grid4" id="invGrid"></div>
+  </div>
+
+  <!-- PANEL: SAVE / LOAD -->
+  <div class="panel" id="panel-save">
+    <div class="section-title">存檔管理</div>
+    <div class="save-box">
+      <h3 style="font-size:13px; color:var(--cyan);">📤 匯出存檔</h3>
+      <p>將目前的進度輸出為 JSON 檔，下載到裝置中保存。</p>
+      <div class="save-row">
+        <button id="btnExportFile">⬇️ 下載 JSON 檔</button>
+        <button id="btnExportText">📋 顯示於下方</button>
+      </div>
+    </div>
+    <div class="save-box">
+      <h3 style="font-size:13px; color:var(--green);">📥 匯入存檔</h3>
+      <p>選擇先前下載的 JSON 檔，或貼上 JSON 文字後按下匯入。</p>
+      <textarea id="jsonArea" placeholder='{"coins":0,"wave":1, ...}'></textarea>
+      <div class="save-row" style="margin-top:8px;">
+        <label for="fileInput">📂 選擇檔案</label>
+        <input type="file" id="fileInput" accept="application/json" style="display:none;">
+        <button id="btnImportText">✅ 匯入文字</button>
+      </div>
+    </div>
+    <div class="save-box">
+      <h3 style="font-size:13px; color:var(--red);">♻️ 重置進度</h3>
+      <p>清空所有升級與進度，回到第 1 波重新開始。</p>
+      <div class="save-row">
+        <button class="danger" id="btnResetAll">🗑️ 重置全部進度</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   NEON CORE - 塔防指揮官
+   Single-file HTML tower defense with canvas rendering,
+   emoji sprites, upgrade systems, and JSON import/export.
+   ============================================================ */
+
+const CURRENT_SCHEMA = 1;
+
+/* ---------------- Upgrade definitions ---------------- */
+const ATTACK_DEFS = [
+  {key:'damage',   name:'Damage',          icon:'⚔️', baseCost:10, growth:1.55, unit:''},
+  {key:'atkSpeed', name:'Attack Speed',    icon:'🗡️', baseCost:5,  growth:1.45, unit:'/s'},
+  {key:'critChance',name:'Critical Chance',icon:'🏹', baseCost:4,  growth:1.35, unit:'%'},
+  {key:'critFactor',name:'Critical Factor',icon:'💥', baseCost:10, growth:1.5, unit:'x'},
+];
+
+const INV_DEFS = [
+  {key:'dmgPerMeter', name:'Damage Per Meter', icon:'📏', baseCost:12, growth:1.4, group:'atk', locked:false},
+  {key:'defAbsolute', name:'Def Absolute',      icon:'🛡️', baseCost:14, growth:1.4, group:'def', locked:false},
+  {key:'defPercent',  name:'Def Percent',       icon:'🛡️', baseCost:16, growth:1.42,group:'def', locked:false},
+  {key:'regen',       name:'Regen',             icon:'💗', baseCost:10, growth:1.38,group:'def', locked:false},
+  {key:'coinPerWave',  name:'Coin Per Wave',    icon:'🌀', baseCost:8,  growth:1.3, group:'eco', locked:false},
+  {key:'critCoin',     name:'Critical Coin',    icon:'💰', baseCost:12, growth:1.4, group:'eco', locked:false},
+  {key:'health',       name:'Health',           icon:'❤️', baseCost:9,  growth:1.35,group:'def', locked:false},
+  {key:'cashPerWave',  name:'Cash Per Wave',    icon:'💲', baseCost:8,  growth:1.3, group:'eco', locked:false},
+  {key:'critChance2',  name:'Critical chance',  icon:'🏹', baseCost:11, growth:1.4, group:'atk', locked:false},
+  {key:'atkSpd2',      name:'Atk Spd',          icon:'🌀', baseCost:11, growth:1.42,group:'atk', locked:false},
+  {key:'damage2',      name:'Damage',           icon:'⚔️', baseCost:13, growth:1.45,group:'atk', locked:false},
+  {key:'critFactor2',  name:'Critical Factor',  icon:'💥', baseCost:13, growth:1.42,group:'atk', locked:false},
+  {key:'ranger',       name:'Ranger',           icon:'🎯', baseCost:20, growth:1.5, group:'atk', locked:true, unlockWave:5},
+  {key:'coinPerKill',  name:'Coin Per Kill',    icon:'🪙', baseCost:18, growth:1.4, group:'eco', locked:true, unlockWave:8},
+  {key:'cashBonus',    name:'Cash Bonus',       icon:'💵', baseCost:22, growth:1.5, group:'eco', locked:true, unlockWave:12},
+  {key:'thornDamage',  name:'Thorn Damage',     icon:'🌵', baseCost:24, growth:1.5, group:'def', locked:true, unlockWave:15},
+];
+
+const ENEMY_TYPES = [
+  {emoji:'🔺', hp:1.0, spd:1.0, coin:1.0, r:14},
+  {emoji:'🔷', hp:1.8, spd:0.8, coin:1.4, r:16},
+  {emoji:'⭐', hp:0.7, spd:1.4, coin:1.2, r:13},
+  {emoji:'🟥', hp:2.4, spd:0.7, coin:1.8, r:17},
+  {emoji:'🟪', hp:1.4, spd:1.1, coin:1.3, r:15},
+];
+const BOSS_TYPE = {emoji:'👹', hp:9, spd:0.55, coin:8, r:24};
+
+/* ---------------- Default state ---------------- */
+function freshState(){
+  const attack = {};
+  ATTACK_DEFS.forEach(d=>attack[d.key]=1);
+  const inv = {};
+  INV_DEFS.forEach(d=>inv[d.key]=0);
+  return {
+    schema: CURRENT_SCHEMA,
+    coins: 60,
+    wave: 1,
+    hp: 80,
+    maxHpBase: 80,
+    combo: 1,
+    totalKills: 0,
+    attack,
+    inv,
+    speedMult: 1,
+    paused: false,
+    createdAt: Date.now(),
+  };
+}
+
+let state = freshState();
+
+/* ---------------- Derived stats ---------------- */
+function costFor(base, growth, level){
+  return Math.ceil(base * Math.pow(growth, level-1));
+}
+function invCostFor(def, level){
+  return Math.ceil(def.baseCost * Math.pow(def.growth, level));
+}
+
+function computeStats(){
+  const a = state.attack, inv = state.inv;
+  const damage = a.damage*3 + inv.damage2*1.5 + inv.dmgPerMeter*0.6;
+  const atkSpeed = (1 + (a.atkSpeed-1)*0.15) * (1 + inv.atkSpd2*0.04);
+  const critChance = Math.min(100, a.critChance*1 + inv.critChance2*0.8);
+  const critFactor = 1 + a.critFactor*0.2 + inv.critFactor2*0.08;
+  const maxHp = state.maxHpBase + inv.health*8;
+  const defAbs = inv.defAbsolute*0.4;
+  const defPct = Math.min(75, inv.defPercent*1.2);
+  const regen = inv.regen*0.15;
+  const thorn = inv.thornDamage*1.2;
+  const coinPerWaveBonus = inv.coinPerWave*1.5 + inv.cashPerWave*1.1;
+  const critCoinChance = Math.min(80, inv.critCoin*3);
+  const coinPerKillBonus = inv.coinPerKill*0.3;
+  const cashMult = 1 + inv.cashBonus*0.05;
+  const range = 1 + inv.ranger*0.05;
+  return {damage, atkSpeed, critChance, critFactor, maxHp, defAbs, defPct, regen, thorn,
+    coinPerWaveBonus, critCoinChance, coinPerKillBonus, cashMult, range};
+}
+
+/* ---------------- Canvas / Game engine ---------------- */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W=360,H=440;
+function resizeCanvas(){
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio||1;
+  W = rect.width; H = rect.height;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', resizeCanvas);
+
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let fireTimer = 0;
+let spawnTimer = 0;
+let spawnQueue = 0;
+let waveActive = true;
+let lastTime = performance.now();
+let coreX, coreY;
+
+function startWave(){
+  const stats = computeStats();
+  waveActive = true;
+  const count = 5 + Math.floor(state.wave*1.6);
+  spawnQueue = count;
+  spawnTimer = 0;
+  showToast(`🌊 第 ${state.wave} 波來襲！`);
+}
+
+function spawnEnemy(){
+  const isBoss = state.wave % 5 === 0 && spawnQueue === 1;
+  const t = isBoss ? BOSS_TYPE : ENEMY_TYPES[Math.floor(Math.random()*ENEMY_TYPES.length)];
+  const waveScale = 1 + state.wave*0.16;
+  const hp = Math.ceil(6 * t.hp * waveScale);
+  enemies.push({
+    x: 20 + Math.random()*(W-40),
+    y: -20,
+    vy: (18 + state.wave*0.9) * t.spd,
+    vx: (Math.random()-0.5)*10,
+    hp, maxHp:hp,
+    coin: (1.2 + state.wave*0.22) * t.coin,
+    emoji: t.emoji,
+    r: t.r,
+    isBoss
+  });
+}
+
+function nearestEnemy(){
+  let best=null, bestD=Infinity;
+  for(const e of enemies){
+    const d = Math.hypot(e.x-coreX, e.y-coreY);
+    if(d<bestD){bestD=d; best=e;}
+  }
+  return best;
+}
+
+function fireAt(target, stats){
+  const isCrit = Math.random()*100 < stats.critChance;
+  const dmg = stats.damage * (isCrit ? stats.critFactor : 1);
+  projectiles.push({
+    x:coreX, y:coreY, target, dmg, isCrit, speed: 620,
+  });
+}
+
+function damageEnemy(e, dmg, isCrit){
+  e.hp -= dmg;
+  particles.push({x:e.x, y:e.y, text: (isCrit? '💥':'') + Math.ceil(dmg), life:0.6, vy:-40, color: isCrit?'#ffc23c':'#2fe8ff'});
+  if(e.hp<=0){
+    killEnemy(e);
+  }
+}
+
+function killEnemy(e){
+  const idx = enemies.indexOf(e);
+  if(idx>=0) enemies.splice(idx,1);
+  const stats = computeStats();
+  let coin = e.coin * stats.cashMult;
+  let isCritCoin = Math.random()*100 < stats.critCoinChance;
+  if(isCritCoin) coin *= 2;
+  coin += stats.coinPerKillBonus;
+  state.coins += coin;
+  state.totalKills++;
+  state.combo = Math.min(9, 1 + Math.floor(state.totalKills/15));
+  particles.push({x:e.x, y:e.y, text:'💰'+coin.toFixed(1), life:0.7, vy:-55, color:'#ffc23c'});
+  for(let i=0;i<6;i++){
+    particles.push({x:e.x,y:e.y,burst:true,angle:Math.random()*Math.PI*2,life:0.4,color:'#2fe8ff'});
+  }
+  refreshHUD();
+}
+
+function leakEnemy(e){
+  const idx = enemies.indexOf(e);
+  if(idx>=0) enemies.splice(idx,1);
+  const stats = computeStats();
+  let dmg = Math.max(0.3, (e.isBoss?6:2) - stats.defAbs);
+  dmg *= (1 - stats.defPct/100);
+  state.hp -= dmg;
+  if(stats.thorn>0){
+    // thorn damages remaining enemies a bit
+    enemies.forEach(en=>{ en.hp -= stats.thorn; if(en.hp<=0) killEnemy(en); });
+  }
+  if(state.hp<=0){
+    state.hp = 0;
+    triggerGameOver();
+  }
+  refreshHUD();
+}
+
+function triggerGameOver(){
+  state.paused = true;
+  document.getElementById('finalWave').textContent = state.wave;
+  document.getElementById('finalCoin').textContent = Math.floor(state.coins);
+  document.getElementById('gameOverBanner').classList.add('show');
+}
+
+function drawGlowText(x,y,str,size,color){
+  ctx.save();
+  ctx.font = `${size}px sans-serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor = color; ctx.shadowBlur = 12;
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+
+function drawBackground(){
+  ctx.clearRect(0,0,W,H);
+  // grid lines
+  ctx.strokeStyle='rgba(47,232,255,0.06)';
+  ctx.lineWidth=1;
+  for(let gx=0; gx<W; gx+=30){ ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke(); }
+  for(let gy=0; gy<H; gy+=30){ ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke(); }
+  // danger line near core
+  ctx.strokeStyle='rgba(255,61,94,0.25)';
+  ctx.setLineDash([6,6]);
+  ctx.beginPath(); ctx.moveTo(0,coreY-30); ctx.lineTo(W,coreY-30); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawCore(){
+  const pulse = 1 + Math.sin(performance.now()/300)*0.05;
+  ctx.save();
+  ctx.translate(coreX, coreY);
+  ctx.scale(pulse,pulse);
+  ctx.beginPath();
+  const spikes=6, outer=22, inner=13;
+  for(let i=0;i<spikes*2;i++){
+    const r = i%2===0? outer:inner;
+    const ang = Math.PI*i/spikes;
+    const px = Math.sin(ang)*r, py=-Math.cos(ang)*r;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.closePath();
+  ctx.fillStyle='rgba(47,232,255,0.12)';
+  ctx.strokeStyle='#2fe8ff'; ctx.lineWidth=2;
+  ctx.shadowColor='#2fe8ff'; ctx.shadowBlur=18;
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
+  drawGlowText(coreX, coreY, '🛡️', 26, '#2fe8ff');
+}
+
+function drawEnemies(){
+  for(const e of enemies){
+    drawGlowText(e.x,e.y, e.emoji, e.isBoss? 34:22, e.isBoss? '#ff3d9a':'#39ff9a');
+    // hp bar
+    const w = e.isBoss? 42:26;
+    const pct = Math.max(0,e.hp/e.maxHp);
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.fillRect(e.x-w/2, e.y-(e.isBoss?30:22), w,4);
+    ctx.fillStyle= pct>0.5? '#3dff9a' : pct>0.2? '#ffc23c':'#ff4d5e';
+    ctx.fillRect(e.x-w/2, e.y-(e.isBoss?30:22), w*pct,4);
+  }
+}
+
+function drawProjectiles(){
+  ctx.lineCap='round';
+  for(const p of projectiles){
+    ctx.strokeStyle = p.isCrit? 'rgba(255,194,60,0.9)' : 'rgba(61,255,154,0.85)';
+    ctx.lineWidth = p.isCrit? 3:2;
+    ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur=8;
+    ctx.beginPath();
+    ctx.moveTo(coreX,coreY);
+    ctx.lineTo(p.x,p.y);
+    ctx.stroke();
+    ctx.shadowBlur=0;
+  }
+}
+
+function drawParticles(){
+  for(const pt of particles){
+    if(pt.burst){
+      const dist = (0.4-pt.life)*60;
+      const x = pt.x + Math.cos(pt.angle)*dist;
+      const y = pt.y + Math.sin(pt.angle)*dist;
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = Math.max(0,pt.life/0.4);
+      ctx.beginPath(); ctx.arc(x,y,2,0,Math.PI*2); ctx.fill();
+      ctx.globalAlpha=1;
+    } else {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.font='12px Orbitron, sans-serif';
+      ctx.fillStyle = pt.color;
+      ctx.textAlign='center';
+      ctx.fillText(pt.text, pt.x, pt.y);
+      ctx.restore();
+    }
+  }
+}
+
+function update(dt){
+  if(state.paused) return;
+  dt *= state.speedMult;
+  const stats = computeStats();
+
+  // regen
+  if(stats.regen>0 && state.hp < stats.maxHp){
+    state.hp = Math.min(stats.maxHp, state.hp + stats.regen*dt);
+  }
+
+  // spawning
+  if(spawnQueue>0){
+    spawnTimer -= dt;
+    if(spawnTimer<=0){
+      spawnEnemy();
+      spawnQueue--;
+      spawnTimer = Math.max(0.18, 0.65 - state.wave*0.01);
+    }
+  } else if(enemies.length===0 && waveActive){
+    // wave clear
+    waveActive=false;
+    const bonus = 4 + state.wave*1.1 + stats.coinPerWaveBonus;
+    state.coins += bonus;
+    particles.push({x:coreX,y:coreY-40,text:'波次獎勵 +'+bonus.toFixed(1)+'💰', life:1.1, vy:-30, color:'#ffc23c'});
+    state.wave++;
+    refreshHUD();
+    setTimeout(()=>{ if(!state.paused) startWave(); }, 900);
+  }
+
+  // enemy movement
+  for(const e of enemies.slice()){
+    e.y += e.vy*dt;
+    e.x += e.vx*dt;
+    if(e.x<15||e.x>W-15) e.vx*=-1;
+    if(e.y >= coreY-6){
+      leakEnemy(e);
+    }
+  }
+
+  // firing
+  fireTimer -= dt;
+  if(fireTimer<=0 && enemies.length>0){
+    const target = nearestEnemy();
+    if(target){ fireAt(target, stats); fireTimer = 1/Math.max(0.2,stats.atkSpeed); }
+  }
+
+  // projectiles
+  for(const p of projectiles.slice()){
+    if(!enemies.includes(p.target)){
+      projectiles.splice(projectiles.indexOf(p),1); continue;
+    }
+    const dx=p.target.x-p.x, dy=p.target.y-p.y;
+    const dist=Math.hypot(dx,dy);
+    const step=p.speed*dt;
+    if(dist<=step){
+      damageEnemy(p.target, p.dmg, p.isCrit);
+      projectiles.splice(projectiles.indexOf(p),1);
+    } else {
+      p.x += dx/dist*step; p.y += dy/dist*step;
+    }
+  }
+
+  // particles
+  for(const pt of particles.slice()){
+    pt.life -= dt;
+    if(!pt.burst) pt.y += (pt.vy||0)*dt;
+    if(pt.life<=0) particles.splice(particles.indexOf(pt),1);
+  }
+}
+
+function render(){
+  drawBackground();
+  drawEnemies();
+  drawProjectiles();
+  drawCore();
+  drawParticles();
+}
+
+function loop(now){
+  const dt = Math.min(0.05,(now-lastTime)/1000);
+  lastTime = now;
+  update(dt);
+  render();
+  updateHealthBarSmooth();
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- HUD / UI ---------------- */
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._h);
+  showToast._h = setTimeout(()=>t.classList.remove('show'), 1600);
+}
+
+function refreshHUD(){
+  document.getElementById('hudCoin').textContent = Math.floor(state.coins);
+  document.getElementById('hudWave').textContent = state.wave;
+  document.getElementById('hudCombo').textContent = state.combo;
+  const stats = computeStats();
+  document.getElementById('hudRegen').textContent = '+'+stats.regen.toFixed(2)+'/s';
+
+  document.getElementById('statDmg').textContent = stats.damage.toFixed(1);
+  document.getElementById('statSpd').textContent = stats.atkSpeed.toFixed(2)+'/s';
+  document.getElementById('statCrit').textContent = stats.critChance.toFixed(1)+'%';
+  document.getElementById('statCritF').textContent = 'x'+stats.critFactor.toFixed(2);
+  document.getElementById('statHp').textContent = Math.round(stats.maxHp);
+  document.getElementById('statDef').textContent = stats.defAbs.toFixed(1)+' flat / '+stats.defPct.toFixed(1)+'%';
+  document.getElementById('statRegen').textContent = '+'+stats.regen.toFixed(2)+'/s';
+  document.getElementById('statThorn').textContent = stats.thorn.toFixed(1);
+
+  renderAttackGrid();
+  renderInvGrid();
+}
+
+function updateHealthBarSmooth(){
+  const stats = computeStats();
+  const pct = Math.max(0, Math.min(100, (state.hp/stats.maxHp)*100));
+  document.getElementById('hpFill').style.width = pct+'%';
+  document.getElementById('hpLabel').textContent = `${Math.max(0,Math.ceil(state.hp))}/${Math.round(stats.maxHp)}`;
+}
+
+function renderAttackGrid(){
+  const grid = document.getElementById('attackGrid');
+  grid.innerHTML='';
+  const stats = computeStats();
+  ATTACK_DEFS.forEach(def=>{
+    const lvl = state.attack[def.key];
+    const cost = costFor(def.baseCost, def.growth, lvl);
+    let displayVal;
+    if(def.key==='damage') displayVal = (lvl*3).toString();
+    else if(def.key==='atkSpeed') displayVal = (1+(lvl-1)*0.15).toFixed(2);
+    else if(def.key==='critChance') displayVal = lvl.toFixed(0)+'%';
+    else displayVal = 'x'+(1+lvl*0.2).toFixed(2);
+
+    const card = document.createElement('div');
+    card.className='upg-card';
+    card.innerHTML = `
+      <div class="top-row">
+        <div class="icon">${def.icon}</div>
+        <div>
+          <div class="name">${def.name}</div>
+          <div class="lvl">Lv.${lvl}</div>
+        </div>
+      </div>
+      <div class="val">${displayVal}</div>
+      <button class="buy" ${state.coins<cost?'disabled':''}>$${cost}</button>
+    `;
+    card.querySelector('.buy').addEventListener('click', ()=>{
+      if(state.coins>=cost){
+        state.coins -= cost;
+        state.attack[def.key]++;
+        refreshHUD();
+        showToast(`${def.name} 升級至 Lv.${state.attack[def.key]}`);
+      }
+    });
+    grid.appendChild(card);
+  });
+}
+
+function renderInvGrid(){
+  const grid = document.getElementById('invGrid');
+  grid.innerHTML='';
+  INV_DEFS.forEach(def=>{
+    const lvl = state.inv[def.key];
+    const unlocked = !def.locked || state.wave >= def.unlockWave;
+    const cost = invCostFor(def, lvl);
+    const tier = Math.min(6, Math.floor(lvl/3));
+    let pipsHtml='';
+    for(let i=0;i<6;i++) pipsHtml += `<div class="pip ${i<tier?'on':''}"></div>`;
+
+    const card = document.createElement('div');
+    card.className = 'inv-card' + (unlocked? '' : ' locked');
+    card.innerHTML = `
+      ${!unlocked? `<div class="lock-tag">🔒 Wave ${def.unlockWave}</div>`:''}
+      <span class="icon">${def.icon}</span>
+      <div class="name">${def.name}</div>
+      <div class="pips">${pipsHtml}</div>
+      <div class="footer" style="margin-top:6px;">
+        <span class="lvl-badge">Lv.${lvl}</span>
+        <button class="cost-btn" ${(!unlocked||state.coins<cost)?'disabled':''}>$${cost}</button>
+      </div>
+    `;
+    if(unlocked){
+      card.querySelector('.cost-btn').addEventListener('click', ()=>{
+        if(state.coins>=cost){
+          state.coins -= cost;
+          state.inv[def.key]++;
+          refreshHUD();
+          showToast(`${def.name} 升級至 Lv.${state.inv[def.key]}`);
+        }
+      });
+    }
+    grid.appendChild(card);
+  });
+}
+
+/* ---------------- Tabs ---------------- */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+  });
+});
+
+/* ---------------- Controls ---------------- */
+document.getElementById('btnPause').addEventListener('click', ()=>{
+  state.paused = !state.paused;
+  document.getElementById('btnPause').textContent = state.paused? '▶️':'⏸️';
+});
+document.getElementById('btnSpeedUp').addEventListener('click', ()=>{
+  state.speedMult = Math.min(3, +(state.speedMult+0.5).toFixed(1));
+  showToast('遊戲速度 x'+state.speedMult);
+});
+document.getElementById('btnSpeedDown').addEventListener('click', ()=>{
+  state.speedMult = Math.max(0.5, +(state.speedMult-0.5).toFixed(1));
+  showToast('遊戲速度 x'+state.speedMult);
+});
+document.getElementById('btnRestart').addEventListener('click', ()=>{
+  const keepUpgrades = {attack:{...state.attack}, inv:{...state.inv}};
+  state.hp = computeStats().maxHp;
+  state.wave = Math.max(1, state.wave-1);
+  enemies=[]; projectiles=[]; particles=[];
+  state.paused=false;
+  document.getElementById('btnPause').textContent='⏸️';
+  document.getElementById('gameOverBanner').classList.remove('show');
+  startWave();
+  refreshHUD();
+});
+
+/* ---------------- Save / Load ---------------- */
+function exportState(){
+  return JSON.stringify(state, null, 2);
+}
+function downloadJSON(){
+  const blob = new Blob([exportState()], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}-${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+  a.href = url;
+  a.download = `neon-core-save-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast('📤 已匯出存檔');
+}
+function importFromObject(obj){
+  try{
+    const fresh = freshState();
+    const merged = {...fresh, ...obj};
+    merged.attack = {...fresh.attack, ...(obj.attack||{})};
+    merged.inv = {...fresh.inv, ...(obj.inv||{})};
+    if(typeof merged.coins!=='number' || typeof merged.wave!=='number'){
+      throw new Error('缺少必要欄位');
+    }
+    state = merged;
+    enemies=[]; projectiles=[]; particles=[];
+    document.getElementById('gameOverBanner').classList.remove('show');
+    state.paused = false;
+    document.getElementById('btnPause').textContent='⏸️';
+    startWave();
+    refreshHUD();
+    showToast('📥 匯入成功！');
+  }catch(err){
+    showToast('⚠️ 匯入失敗：格式錯誤');
+    console.error(err);
+  }
+}
+document.getElementById('btnExportFile').addEventListener('click', downloadJSON);
+document.getElementById('btnExportText').addEventListener('click', ()=>{
+  document.getElementById('jsonArea').value = exportState();
+  showToast('已顯示於下方文字框');
+});
+document.getElementById('btnImportText').addEventListener('click', ()=>{
+  const txt = document.getElementById('jsonArea').value.trim();
+  if(!txt){ showToast('⚠️ 請先貼上 JSON 內容'); return; }
+  try{
+    const obj = JSON.parse(txt);
+    importFromObject(obj);
+  }catch(err){
+    showToast('⚠️ JSON 格式錯誤');
+  }
+});
+document.getElementById('fileInput').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{
+      const obj = JSON.parse(ev.target.result);
+      document.getElementById('jsonArea').value = JSON.stringify(obj, null, 2);
+      importFromObject(obj);
+    }catch(err){
+      showToast('⚠️ 檔案格式錯誤');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value='';
+});
+document.querySelector('label[for="fileInput"]').addEventListener('click', (e)=>{
+  // label already triggers file input; nothing extra needed
+});
+document.getElementById('btnResetAll').addEventListener('click', ()=>{
+  if(confirm('確定要重置所有進度嗎？此動作無法復原。')){
+    state = freshState();
+    enemies=[]; projectiles=[]; particles=[];
+    document.getElementById('gameOverBanner').classList.remove('show');
+    startWave();
+    refreshHUD();
+    showToast('♻️ 已重置進度');
+  }
+});
+
+/* ---------------- Init ---------------- */
+function init(){
+  resizeCanvas();
+  coreX = W/2; coreY = H-36;
+  state.hp = computeStats().maxHp;
+  startWave();
+  refreshHUD();
+  requestAnimationFrame((t)=>{ lastTime=t; loop(t); });
+}
+window.addEventListener('load', ()=>{
+  resizeCanvas();
+  coreX = W/2; coreY = H-36;
+  init();
+});
+</script>
+</body>
+</html>
